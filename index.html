@@ -84,6 +84,12 @@
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+        /* --- Referral / hospital add-on styles --- */
+        .gh-chip{display:inline-block;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:2px 8px;font-size:11px;font-weight:600;margin:2px 4px 2px 0}
+        .gh-chip.ok{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+        .gh-chip.need{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+        #gh-badge{background:#dc2626;color:#fff;border-radius:999px;font-size:10px;padding:1px 6px;margin-left:6px}
     </style>
 </head>
 <body class="font-sans text-gray-800 bg-gray-50 antialiased selection:bg-brand-500 selection:text-white">
@@ -266,6 +272,26 @@
 
             </div>
 
+            <!-- NEW: Nearest help / My reports & tokens / First-aid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 space-y-3">
+                    <h3 class="font-bold text-gray-900 flex items-center gap-2"><i class="fa-solid fa-route text-brand-600"></i> Nearest Help (from your location)</h3>
+                    <div id="gh-nearest" class="space-y-2 text-xs"></div>
+                    <a href="tel:108" class="block text-center bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-sm"><i class="fa-solid fa-phone"></i> Dial 108 Now</a>
+                </div>
+                <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 space-y-3">
+                    <h3 class="font-bold text-gray-900 flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-emerald-600"></i> My Reports & Tokens</h3>
+                    <div id="gh-mine" class="space-y-2 text-xs max-h-60 overflow-y-auto"></div>
+                </div>
+                <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 space-y-2 text-xs">
+                    <h3 class="font-bold text-gray-900 flex items-center gap-2 text-base"><i class="fa-solid fa-kit-medical text-red-500"></i> Quick First-Aid</h3>
+                    <details class="bg-gray-50 rounded-xl p-2.5"><summary class="font-semibold cursor-pointer">🩸 Heavy bleeding</summary><p class="mt-1 text-gray-600">Press firmly on the wound with a clean cloth and keep pressing. Do not remove soaked cloth; add more on top. Call 108.</p></details>
+                    <details class="bg-gray-50 rounded-xl p-2.5"><summary class="font-semibold cursor-pointer">🏍️ Crash victim</summary><p class="mt-1 text-gray-600">Do not move the person unless there is danger (fire, traffic). Do not remove the helmet. Keep them calm and warm until help arrives.</p></details>
+                    <details class="bg-gray-50 rounded-xl p-2.5"><summary class="font-semibold cursor-pointer">🐍 Snakebite</summary><p class="mt-1 text-gray-600">Keep the person still, limb below heart level. No cutting, sucking or tight tourniquet. Go to hospital immediately.</p></details>
+                    <details class="bg-gray-50 rounded-xl p-2.5"><summary class="font-semibold cursor-pointer">❤️ Chest pain</summary><p class="mt-1 text-gray-600">Sit the person down and loosen tight clothes. Do not let them walk. Call 108 immediately.</p></details>
+                </div>
+            </div>
+
             <!-- Leaflet Interactive Map Section with Exact Reference Styling & Interactive Legend -->
             <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -280,7 +306,7 @@
                     </div>
                 </div>
                 
-                <div class="relative">
+                <div class="relative isolate">
                     <div id="map"></div>
                     
                     <!-- Interactive Map Legend (Matching Reference Image) -->
@@ -321,6 +347,18 @@
                 <button onclick="switchRole('public')" class="bg-white/10 hover:bg-white/20 text-white font-bold px-4 py-2.5 rounded-xl text-sm transition-all border border-white/20">
                     <i class="fa-solid fa-arrow-left mr-1"></i> Exit Hub Portal
                 </button>
+            </div>
+
+            <!-- NEW: Hospital network availability (visible to Hub) -->
+            <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-200 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-900 flex items-center gap-2"><i class="fa-solid fa-hospital text-purple-600"></i> Referral Hospital Network — Live Availability</h2>
+                        <p class="text-xs text-gray-500">Check beds, ICU, oxygen and blood stock before choosing where to refer. Select a hospital to use it in the referral form below.</p>
+                    </div>
+                    <span class="text-[11px] text-gray-400">Distances measured from Aluli Hub</span>
+                </div>
+                <div id="gh-hosp-network" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -379,6 +417,42 @@
                                     <input type="checkbox" id="stab-splint" class="rounded text-brand-600"> Splinted / Bleeding Stopped
                                 </label>
                             </div>
+
+                            <!-- NEW: Referral details (used by Generate Hospital Referral Ticket) -->
+                            <div class="bg-white border border-purple-200 rounded-2xl p-4 space-y-3">
+                                <p class="text-xs font-bold text-purple-700 uppercase"><i class="fa-solid fa-share-from-square mr-1"></i> Referral Details (used when generating a hospital referral)</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <select id="ref-hospital" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm sm:col-span-2">
+                                        <option value="">— Select receiving hospital —</option>
+                                        <option>Sadar Hospital Khagaria</option>
+                                        <option>Begusarai District Hospital</option>
+                                        <option>Bhagalpur Medical College (JLNMCH)</option>
+                                    </select>
+                                    <div id="ref-hospital-info" class="sm:col-span-2 hidden"></div>
+                                    <input id="ref-age" type="number" min="0" placeholder="Age" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm">
+                                    <select id="ref-sex" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm"><option>Male</option><option>Female</option><option>Other</option></select>
+                                    <select id="ref-priority" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm"><option>Critical</option><option>Urgent</option><option>Stable</option></select>
+                                    <select id="ref-transport" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm"><option>108 Ambulance</option><option>Hub Vehicle</option><option>Private Vehicle</option></select>
+                                    <input id="ref-eta" type="number" min="1" placeholder="ETA (minutes)" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm">
+                                    <input id="ref-allergy" placeholder="Allergies / past history" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm">
+                                    <input id="ref-diag" placeholder="Provisional diagnosis (e.g. Head trauma + fracture)" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm sm:col-span-2">
+                                    <textarea id="ref-treat" rows="2" placeholder="Treatment given at hub (e.g. wound dressed, splint, IV NS 500ml)" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm sm:col-span-2"></textarea>
+                                    <input id="ref-meds" placeholder="Medicines given (name, dose, time)" class="bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm sm:col-span-2">
+                                </div>
+                                <div>
+                                    <p class="text-xs font-bold text-gray-500 uppercase mb-1">Hospital must be ready with:</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <label class="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-300 text-xs font-medium cursor-pointer"><input type="checkbox" class="gh-need rounded" value="Blood Transfusion"> Blood Transfusion</label>
+                                        <label class="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-300 text-xs font-medium cursor-pointer"><input type="checkbox" class="gh-need rounded" value="Ventilator / ICU"> Ventilator / ICU</label>
+                                        <label class="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-300 text-xs font-medium cursor-pointer"><input type="checkbox" class="gh-need rounded" value="Surgeon / OT"> Surgeon / OT</label>
+                                        <label class="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-300 text-xs font-medium cursor-pointer"><input type="checkbox" class="gh-need rounded" value="Neuro / CT Scan"> Neuro / CT Scan</label>
+                                        <label class="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-300 text-xs font-medium cursor-pointer"><input type="checkbox" class="gh-need rounded" value="Anti-Snake Venom"> Anti-Snake Venom</label>
+                                        <label class="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-300 text-xs font-medium cursor-pointer"><input type="checkbox" class="gh-need rounded" value="Orthopaedic"> Orthopaedic</label>
+                                    </div>
+                                </div>
+                                <input id="ref-notes" placeholder="Extra notes for the hospital team" class="w-full bg-gray-50 px-3 py-2 rounded-xl border border-gray-300 text-sm">
+                            </div>
+
                             <div class="pt-2 flex flex-col sm:flex-row gap-3">
                                 <button onclick="completeHubTriage('Treat Locally')" class="flex-1 bg-health-600 hover:bg-health-700 text-white font-bold py-3 px-4 rounded-xl text-sm transition-all shadow-sm">
                                     ✅ Treated at Hub (Decongest Hospital)
@@ -417,6 +491,12 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- NEW: Villager token queue -->
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 space-y-3">
+                        <h3 class="font-bold text-gray-900 text-md flex items-center gap-2"><i class="fa-solid fa-ticket text-amber-500"></i> Villager Token Queue</h3>
+                        <div id="gh-hub-tokens" class="space-y-2 text-xs"></div>
                     </div>
 
                     <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 space-y-3">
@@ -548,6 +628,18 @@
             <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-200 space-y-6">
                 <h2 class="text-xl font-bold text-gray-900">Incoming Hub Referrals & Pre-Arrival Alerts</h2>
                 <div class="space-y-4" id="incoming-referrals-list">
+                    <!-- NEW: live referrals from Health Hubs -->
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-xs font-bold text-gray-500 uppercase">Live referrals from Health Hubs</p>
+                        <select id="gh-filter" class="bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-300 text-xs">
+                            <option value="">All hospitals</option>
+                            <option>Sadar Hospital Khagaria</option>
+                            <option>Begusarai District Hospital</option>
+                            <option>Bhagalpur Medical College (JLNMCH)</option>
+                        </select>
+                    </div>
+                    <div id="gh-live-referrals" class="space-y-4"></div>
+
                     <div class="referral-card bg-blue-50/50 p-5 rounded-2xl border border-blue-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                         <div class="space-y-1">
                             <div class="flex items-center gap-2">
@@ -684,6 +776,19 @@
         </div>
     </div>
 
+    <!-- NEW: Pop-up shown on the Receiving Hospital page for a new referral -->
+    <div id="gh-popup" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[300] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl border-t-8 border-red-600">
+            <div class="flex items-center gap-2 text-red-600 font-extrabold text-sm uppercase"><i class="fa-solid fa-bell animate-pulse"></i> New Incoming Referral</div>
+            <div id="gh-popup-body" class="text-sm space-y-2"></div>
+            <div class="flex gap-2">
+                <button onclick="ghClosePopup()" class="flex-1 bg-gray-100 hover:bg-gray-200 font-bold py-3 rounded-xl text-sm">Review Later</button>
+                <button onclick="ghRespond(window.__ghPopupId,'Accepted');ghClosePopup()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm">✅ Accept</button>
+                <button onclick="ghRespond(window.__ghPopupId,'Diverted');ghClosePopup()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl text-sm">🚫 Divert</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Leaflet JS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
@@ -763,19 +868,20 @@
         // Initialize App & Map on Load
         window.onload = function() {
             initMap();
+            S.get('gh_rep', []).forEach(r => addReportMarker(r));
         };
 
         function initMap() {
             // Initialize Leaflet Map centered on Khagaria
             map = L.map('map', {
                 zoomControl: true,
-                attributionControl: false
+                attributionControl: true
             }).setView([25.5947, 86.4746], 11);
 
-            // Minimalist CartoDB Positron Basemap matching reference pastel style
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            // OpenStreetMap basemap (the previous CartoDB raster URL showed "API KEY REQUIRED")
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 18,
-                subdomains: 'abcd'
+                attribution: '&copy; OpenStreetMap contributors'
             }).addTo(map);
 
             // 1. Khagaria District Boundary Polygon (Dashed Green Outline & Soft Green Fill)
@@ -908,6 +1014,11 @@
             }
         }
 
+        // Mobile drawer toggle (was missing in the original script)
+        function toggleMobileMenu() {
+            document.getElementById('mobile-menu').classList.toggle('hidden');
+        }
+
         // --- Role Switching & PIN Verification ---
         function switchRole(role) {
             currentRole = role;
@@ -926,6 +1037,10 @@
                 }
             });
             window.scrollTo({ top: 0, behavior: 'smooth' });
+            // New: refresh referral/token data when a portal opens
+            if (role === 'hospital') { renderReferrals(); popupCheck(); }
+            if (role === 'hub') { renderMine(); renderHospitalNetwork(); }
+            if (role === 'official') { renderOfficialReports(); }
         }
 
         function requestRoleAccess(role) {
@@ -967,11 +1082,25 @@
         }
 
         // --- Public Feature Interactions ---
+        let userPos = null, youMarker = null;
+
         function autoLocateGPS() {
-            showToast("GPS Lock acquired: 25.5947° N, 86.4746° E (Khagaria)", "success");
-            if (map) {
-                map.setView([25.5947, 86.4746], 14);
-            }
+            const done = (lat, lng, real) => {
+                userPos = { lat, lng };
+                if (youMarker) map.removeLayer(youMarker);
+                youMarker = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
+                    .addTo(map).bindPopup('You are here');
+                map.setView([lat, lng], 14);
+                document.getElementById('simulated-status').textContent = '📍 GPS Active: ' + lat.toFixed(4) + ', ' + lng.toFixed(4);
+                showToast(real ? `GPS lock acquired: ${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E` : 'GPS unavailable — using Khagaria centre as default location', real ? 'success' : 'info');
+                renderNearest();
+            };
+            if (!navigator.geolocation) return done(KHAGARIA_LAT, KHAGARIA_LNG, false);
+            navigator.geolocation.getCurrentPosition(
+                p => done(p.coords.latitude, p.coords.longitude, true),
+                () => done(KHAGARIA_LAT, KHAGARIA_LNG, false),
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
         }
 
         function triggerVoiceRecord() {
@@ -996,18 +1125,28 @@
         }
 
         function submitCrashReport() {
-            showToast("Crash Pin broadcasted anonymously to nearby hubs & 108 dispatch!", "success");
+            const p = userPos || { lat: KHAGARIA_LAT, lng: KHAGARIA_LNG };
+            const r = { id: rid('CR'), lat: p.lat, lng: p.lng, gps: !!userPos, tags: [...selectedTags], time: nowTime(), ts: Date.now(), status: 'Unverified' };
+            const l = S.get('gh_rep', []); l.unshift(r); S.set('gh_rep', l);
+            addReportMarker(r, true);
+            renderOfficialReports();
+            showToast(`Crash pin ${r.id} broadcast anonymously to hubs & 108${userPos ? '' : ' (default location — tap GPS for accuracy)'}`, "success");
             selectedTags = [];
             document.querySelectorAll('#hazard-tags button').forEach(b => {
                 b.classList.remove('bg-brand-600', 'text-white', 'border-brand-600');
             });
+            renderMine();
         }
 
         function submitIllnessRequest() {
-            const name = document.getElementById('illness-name').value || 'Anonymous Villager';
-            const type = document.getElementById('illness-type').value;
-            showToast(`Priority token generated for ${type}! Hub staff notified.`, "success");
+            const p = userPos || { lat: KHAGARIA_LAT, lng: KHAGARIA_LNG };
+            const hub = HUBS.map(h => ({ ...h, d: dist(p.lat, p.lng, h.lat, h.lng) })).sort((a, b) => a.d - b.d)[0];
+            const t = { id: rid('HT'), name: document.getElementById('illness-name').value.trim() || 'Anonymous Villager',
+                type: document.getElementById('illness-type').value, hub: hub.name, time: nowTime(), status: 'Waiting' };
+            const l = S.get('gh_tok', []); l.unshift(t); S.set('gh_tok', l);
+            showToast(`Token ${t.id} generated for ${t.type} at ${hub.name}. Hub staff notified.`, "success");
             document.getElementById('illness-name').value = '';
+            renderMine();
         }
 
         function testAudioWarning() {
@@ -1018,22 +1157,39 @@
         function completeHubTriage(action) {
             const name = document.getElementById('triage-patient-name').value || 'Emergency Patient';
             const severity = document.getElementById('triage-severity').value;
-            
+
             if (action === 'Treat Locally') {
                 showToast(`Patient ${name} stabilized and treated at Hub. Hospital decongested!`, "success");
-            } else {
-                showToast(`Referral ticket generated for ${name} (${severity})! Pre-alert sent to Sadar Hospital.`, "success");
-                document.getElementById('referral-ticket-display').innerHTML = `
-                    <div class="bg-white p-3 rounded-xl border border-purple-200 text-left space-y-1 shadow-sm">
-                        <p class="font-bold text-purple-900">Ticket #KH-REF-8891</p>
-                        <p><strong>Patient:</strong> ${name}</p>
-                        <p><strong>Condition:</strong> ${severity}</p>
-                        <p><strong>Stabilization:</strong> Vitals recorded, Oxygen & IV secured.</p>
-                        <p class="text-health-600 font-bold mt-1">Status: Pre-Informed Arrival Sent to Hospital (QR Active)</p>
-                    </div>
-                `;
+                document.getElementById('triage-patient-name').value = '';
+                return;
             }
-            document.getElementById('triage-patient-name').value = '';
+
+            // Refer to hospital: needs a destination
+            const hospital = document.getElementById('ref-hospital').value;
+            if (!hospital) { showToast('Please select the hospital you are referring to', 'error'); return; }
+            const g = id => document.getElementById(id).value.trim();
+            const r = {
+                id: rid('KH-REF'), hospital, name: name, severity,
+                age: g('ref-age'), sex: document.getElementById('ref-sex').value,
+                priority: document.getElementById('ref-priority').value, transport: document.getElementById('ref-transport').value,
+                eta: g('ref-eta'), diag: g('ref-diag'), treat: g('ref-treat'), meds: g('ref-meds'),
+                allergy: g('ref-allergy'), notes: g('ref-notes'),
+                vitals: { bp: g('vitals-bp'), hr: g('vitals-hr'), spo2: g('vitals-spo2'), gcs: g('vitals-gcs') },
+                stab: [['stab-oxygen', 'Oxygen started'], ['stab-iv', 'IV fluids secured'], ['stab-splint', 'Splinted / bleeding stopped']]
+                    .filter(x => document.getElementById(x[0]).checked).map(x => x[1]),
+                needs: [...document.querySelectorAll('.gh-need:checked')].map(x => x.value),
+                status: 'Pending', seen: false, time: nowTime()
+            };
+            const l = S.get('gh_ref', []); l.unshift(r); S.set('gh_ref', l);
+            lastTicket = r.id; lastCount = l.length;
+            renderTicket(r.id); renderReferrals();
+            showToast(`Referral #${r.id} sent to ${hospital}. Hospital alerted.`, "success");
+            ['triage-patient-name', 'vitals-bp', 'vitals-hr', 'vitals-spo2', 'vitals-gcs', 'ref-age', 'ref-eta', 'ref-diag', 'ref-treat', 'ref-meds', 'ref-allergy', 'ref-notes']
+                .forEach(i => document.getElementById(i).value = '');
+            document.getElementById('ref-hospital').value = '';
+            document.querySelectorAll('.gh-need,#stab-oxygen,#stab-iv,#stab-splint').forEach(c => c.checked = false);
+            renderHospitalNetwork();
+            if (currentRole === 'hospital') popupCheck();
         }
 
         function logEverydayIllness() {
@@ -1045,7 +1201,7 @@
             const list = document.getElementById('illness-log-list');
             const item = document.createElement('div');
             item.className = "bg-gray-50 p-2.5 rounded-xl flex justify-between items-center border border-gray-200 animate-in fade-in duration-200";
-            item.innerHTML = `<span>${desc}</span><span class="font-bold text-health-600">1 Case</span>`;
+            item.innerHTML = `<span>${esc(desc)}</span><span class="font-bold text-health-600">1 Case</span>`;
             list.prepend(item);
             document.getElementById('illness-log-desc').value = '';
             showToast("Everyday illness logged successfully", "success");
@@ -1054,9 +1210,15 @@
         // --- Official Verifier Portal Interactions ---
         function approveBlackSpot(btn, tier) {
             const row = btn.closest('tr');
+            const rid_ = row.dataset.ghId;
+            if (rid_) {
+                const l = S.get('gh_rep', []), r = l.find(x => x.id === rid_);
+                if (r) { r.status = tier === 'Permanent' ? 'Black Spot (Permanent)' : 'Provisional'; r.decidedAt = nowTime(); S.set('gh_rep', l); setMarkerStatus(r); }
+                renderMine();
+            }
             row.style.opacity = '0.5';
             showToast(`Pin successfully promoted to ${tier} Black Spot! Map updated.`, "success");
-            setTimeout(() => row.remove(), 1000);
+            setTimeout(() => { row.remove(); updateOfficialCount(); }, 1000);
         }
 
         // --- Hospital Portal Interactions ---
@@ -1088,7 +1250,8 @@
         }
 
         function call108Ambulance() {
-            showToast("🚨 EMERGENCY 108: Auto-transmitting exact GPS coordinates (25.5947, 86.4746). Dispatching nearest ambulance.", "success");
+            const p = userPos || { lat: KHAGARIA_LAT, lng: KHAGARIA_LNG };
+            showToast(`🚨 EMERGENCY 108: Auto-transmitting exact GPS coordinates (${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}). Dispatching nearest ambulance.`, "success");
         }
 
         // --- SMS Fallback Modal ---
@@ -1122,6 +1285,255 @@
                 setTimeout(() => toast.remove(), 300);
             }, 3500);
         }
+
+        /* =====================================================================
+           REFERRAL SYSTEM, TOKENS & PUBLIC HELPERS (new)
+           Data is kept in localStorage so Hub -> Hospital works across tabs.
+           ===================================================================== */
+        const HOSP = [
+            { name: 'Sadar Hospital Khagaria', lat: 25.6050, lng: 86.4850 },
+            { name: 'Begusarai District Hospital', lat: 25.5000, lng: 86.1500 },
+            { name: 'Bhagalpur Medical College (JLNMCH)', lat: 25.3500, lng: 86.9700 }
+        ];
+        const HUBS = [
+            { name: 'Khagaria Village Health Hub (Aluli)', lat: 25.5947, lng: 86.4746 },
+            { name: 'Mansi Rural Health Center', lat: 25.5500, lng: 86.5200 },
+            { name: 'Beldaur Health Post', lat: 25.5300, lng: 86.5500 },
+            { name: 'Chautham Health Sub-Center', lat: 25.6200, lng: 86.5800 }
+        ];
+        const mem = {};
+        const S = {
+            get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return mem[k] ?? d; } },
+            set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { mem[k] = v; } }
+        };
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const rid = p => p + '-' + Math.floor(1000 + Math.random() * 9000);
+        const dist = (a, b, c, d) => {
+            const R = 6371, t = x => x * Math.PI / 180, dl = t(c - a), dg = t(d - b);
+            const h = Math.sin(dl / 2) ** 2 + Math.cos(t(a)) * Math.cos(t(c)) * Math.sin(dg / 2) ** 2;
+            return 2 * R * Math.asin(Math.sqrt(h));
+        };
+        let lastTicket = null, lastCount = S.get('gh_ref', []).length;
+
+        function chips(arr, cls) { return (arr || []).map(x => `<span class="gh-chip ${cls || ''}">${esc(x)}</span>`).join(''); }
+
+        function refCard(r, full) {
+            const pc = { Critical: 'bg-red-600', Urgent: 'bg-amber-500', Stable: 'bg-emerald-600' }[r.priority] || 'bg-gray-600';
+            const st = r.status === 'Accepted' ? '<p class="text-emerald-700 font-bold">✔ Accepted & team ready</p>' :
+                       r.status === 'Diverted' ? '<p class="text-red-700 font-bold">🚫 Diverted — ward full</p>' : '';
+            const btns = r.status === 'Pending' && full ? `<div class="flex gap-2 pt-1">
+                <button onclick="ghRespond('${r.id}','Accepted')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs">✅ Accept & Ready</button>
+                <button onclick="ghRespond('${r.id}','Diverted')" class="bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2 rounded-xl text-xs">🚫 Divert (Full)</button></div>` : '';
+            return `<div class="p-5 rounded-2xl border ${r.status === 'Accepted' ? 'bg-emerald-50 border-emerald-200' : r.status === 'Diverted' ? 'bg-red-50 border-red-200' : 'bg-blue-50/50 border-blue-200'} space-y-2 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="${pc} text-white font-bold px-2.5 py-0.5 rounded-md">${r.priority}</span>
+                <span class="font-bold text-purple-800">#${r.id}</span>
+                <span class="text-gray-500">${esc(r.transport)}${r.eta ? ` · ETA ${esc(r.eta)} mins` : ''} · sent ${r.time}</span></div>
+              <h4 class="font-bold text-gray-900 text-base">Patient: ${esc(r.name)} (${esc(r.age || '?')} yrs, ${r.sex}) — ${esc(r.diag || r.severity)}</h4>
+              <p><i class="fa-solid fa-hospital text-purple-600"></i> <strong>Refer to:</strong> ${esc(r.hospital)} &nbsp;|&nbsp; <strong>From:</strong> Aluli Hub</p>
+              <p><strong>Vitals:</strong> BP ${esc(r.vitals.bp || '–')} · HR ${esc(r.vitals.hr || '–')} · SpO₂ ${esc(r.vitals.spo2 || '–')} · GCS ${esc(r.vitals.gcs || '–')}</p>
+              <div><strong>Stabilization:</strong> ${r.stab.length ? chips(r.stab, 'ok') : '<span class="text-gray-400">none recorded</span>'}</div>
+              <p><strong>Treatment at hub:</strong> ${esc(r.treat || '—')}</p>
+              <p><strong>Medicines:</strong> ${esc(r.meds || '—')} &nbsp;|&nbsp; <strong>Allergy/History:</strong> ${esc(r.allergy || '—')}</p>
+              ${r.needs.length ? `<div><strong>Please prepare:</strong> ${chips(r.needs, 'need')}</div>` : ''}
+              ${r.notes ? `<p><strong>Notes:</strong> ${esc(r.notes)}</p>` : ''}
+              ${st}${btns}</div>`;
+        }
+
+        function renderReferrals() {
+            const f = document.getElementById('gh-filter').value;
+            const all = S.get('gh_ref', []), list = all.filter(r => !f || r.hospital === f);
+            document.getElementById('gh-live-referrals').innerHTML = list.length ? list.map(r => refCard(r, true)).join('') :
+                '<p class="text-xs text-gray-400">No live referrals yet. They appear here the moment a Health Hub generates one.</p>';
+            const pend = all.filter(r => r.status === 'Pending').length, b = document.getElementById('gh-badge');
+            b.textContent = pend; b.classList.toggle('hidden', !pend);
+            if (lastTicket) renderTicket(lastTicket);
+        }
+
+        function ghRespond(id, status) {
+            const l = S.get('gh_ref', []), r = l.find(x => x.id === id); if (!r) return;
+            r.status = status; r.seen = true; S.set('gh_ref', l); renderReferrals();
+            showToast(status === 'Accepted' ? `Referral #${id} accepted — hub & 108 notified.` : `Referral #${id} diverted.`, status === 'Accepted' ? 'success' : 'info');
+        }
+
+        function popupCheck() {
+            const r = S.get('gh_ref', []).find(x => !x.seen && x.status === 'Pending'); if (!r) return;
+            window.__ghPopupId = r.id;
+            document.getElementById('gh-popup-body').innerHTML = refCard(r, false);
+            const p = document.getElementById('gh-popup'); p.classList.remove('hidden'); p.classList.add('flex');
+            const l = S.get('gh_ref', []); l.find(x => x.id === r.id).seen = true; S.set('gh_ref', l);
+        }
+        function ghClosePopup() {
+            const p = document.getElementById('gh-popup'); p.classList.add('hidden'); p.classList.remove('flex');
+        }
+
+        function renderTicket(id) {
+            const r = S.get('gh_ref', []).find(x => x.id === id); if (!r) return;
+            document.getElementById('referral-ticket-display').innerHTML = `<div class="bg-white p-3 rounded-xl border border-purple-200 text-left space-y-1 shadow-sm">
+                <p class="font-bold text-purple-900">Ticket #${r.id}</p>
+                <p><strong>Patient:</strong> ${esc(r.name)} (${esc(r.age || '?')}, ${r.sex})</p>
+                <p><strong>To:</strong> ${esc(r.hospital)}</p>
+                <p><strong>Condition:</strong> ${esc(r.diag || r.severity)} · ${r.priority}</p>
+                <p><strong>Treatment:</strong> ${esc(r.treat || '—')}</p>
+                <p class="font-bold mt-1 ${r.status === 'Accepted' ? 'text-emerald-600' : r.status === 'Diverted' ? 'text-red-600' : 'text-amber-600'}">Hospital status: ${r.status === 'Pending' ? 'Sent — awaiting hospital response' : r.status}</p></div>`;
+        }
+
+        function renderNearest() {
+            const p = userPos || { lat: KHAGARIA_LAT, lng: KHAGARIA_LNG };
+            const all = [...HUBS.map(h => ({ ...h, t: 'Hub' })), ...HOSP.map(h => ({ ...h, t: 'Hospital' }))]
+                .map(x => ({ ...x, d: dist(p.lat, p.lng, x.lat, x.lng) })).sort((a, b) => a.d - b.d).slice(0, 4);
+            document.getElementById('gh-nearest').innerHTML = (userPos ? '' : '<p class="text-amber-600">Tap “Use My Current GPS Location” for accurate distances.</p>') +
+                all.map(x => `<div class="bg-gray-50 border border-gray-200 rounded-xl p-2.5 flex justify-between items-center gap-2">
+                    <div><p class="font-bold text-gray-900">${x.t === 'Hub' ? '🟢' : '🔵'} ${x.name}</p><p class="text-gray-500">${x.d.toFixed(1)} km away</p></div>
+                    <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}" class="bg-brand-600 text-white font-bold px-2.5 py-1.5 rounded-lg">Directions</a></div>`).join('');
+        }
+
+        function renderMine() {
+            const rep = S.get('gh_rep', []), tok = S.get('gh_tok', []);
+            document.getElementById('gh-mine').innerHTML = (rep.length || tok.length) ?
+                tok.map(t => `<div class="border border-blue-200 bg-blue-50 rounded-xl p-2.5"><b>🎫 ${t.id}</b> · ${esc(t.type)}<br>${esc(t.hub)} · <span class="font-bold ${t.status === 'Waiting' ? 'text-amber-600' : 'text-emerald-600'}">${t.status}</span></div>`).join('') +
+                rep.map(x => `<div class="border border-gray-200 bg-gray-50 rounded-xl p-2.5"><b>📍 ${x.id}</b> · ${x.time}<br>${esc(x.tags.join(', ') || 'No tags')} · <span class="${(x.status||'Unverified')==='Unverified'?'text-amber-600':'text-red-600'} font-bold">${x.status||'Unverified'}</span></div>`).join('') :
+                '<p class="text-gray-400">Nothing yet. Reports and hub tokens you create will be tracked here.</p>';
+            document.getElementById('gh-hub-tokens').innerHTML = tok.length ? tok.map(t => `<div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex justify-between items-center gap-2">
+                <span><b>${t.id}</b> · ${esc(t.name)} · ${esc(t.type)}<br><span class="text-gray-500">${t.hub} · ${t.time}</span></span>
+                ${t.status === 'Waiting' ? `<button onclick="ghSeen('${t.id}')" class="bg-emerald-600 text-white font-bold px-2.5 py-1.5 rounded-lg">Call In</button>` : '<span class="text-emerald-600 font-bold">Seen</span>'}</div>`).join('') :
+                '<p class="text-gray-400">No tokens from villagers yet.</p>';
+        }
+        function ghSeen(id) { const l = S.get('gh_tok', []); const t = l.find(x => x.id === id); if (t) { t.status = 'Called In'; S.set('gh_tok', l); renderMine(); } }
+
+        /* ---------- Hospital network data shown to the Hub (demo values; edit here) ---------- */
+        const HOSP_DATA = {
+            'Sadar Hospital Khagaria':            { level: 'District / Tertiary', trauma: 8,  icu: 3, oxygen: 'Normal Supply', blood: 'Adequate Stock', specialties: ['Trauma', 'Orthopaedic', 'General Surgery'], updated: 'Live' },
+            'Begusarai District Hospital':        { level: 'District Hospital',   trauma: 5,  icu: 1, oxygen: 'Normal Supply', blood: 'Low Stock',      specialties: ['Trauma', 'Medicine', 'Paediatrics'],       updated: 'Live' },
+            'Bhagalpur Medical College (JLNMCH)': { level: 'Medical College',     trauma: 14, icu: 6, oxygen: 'Normal Supply', blood: 'Adequate Stock', specialties: ['Neuro / CT', 'Cardiac', 'Burns', 'Anti-Snake Venom'], updated: 'Live' }
+        };
+        function hospStatus(d) {
+            if (d.trauma === 0) return { t: 'Full', c: 'bg-red-600' };
+            if (d.trauma <= 3 || d.icu === 0 || /low|out/i.test(d.blood) || /low|out/i.test(d.oxygen)) return { t: 'Limited', c: 'bg-amber-500' };
+            return { t: 'Available', c: 'bg-emerald-600' };
+        }
+        function hospPending(name) { return S.get('gh_ref', []).filter(r => r.hospital === name && r.status === 'Pending').length; }
+        const HUB_HOME = HUBS[0];
+
+        function renderHospitalNetwork() {
+            const sel = document.getElementById('ref-hospital').value;
+            document.getElementById('gh-hosp-network').innerHTML = HOSP.map(h => {
+                const d = HOSP_DATA[h.name], st = hospStatus(d), km = dist(HUB_HOME.lat, HUB_HOME.lng, h.lat, h.lng).toFixed(0);
+                const bad = v => /low|out/i.test(v) ? 'text-red-600' : 'text-emerald-600';
+                return `<div class="rounded-2xl border ${sel === h.name ? 'border-purple-500 ring-2 ring-purple-200' : 'border-gray-200'} bg-gray-50 p-4 space-y-2 text-xs">
+                    <div class="flex items-start justify-between gap-2">
+                        <div><p class="font-bold text-gray-900 text-sm">${h.name}</p><p class="text-gray-500">${d.level} · ~${km} km</p></div>
+                        <span class="${st.c} text-white font-bold px-2 py-0.5 rounded-md shrink-0">${st.t}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="bg-white border border-gray-200 rounded-xl p-2"><p class="text-gray-500">Trauma beds</p><p class="font-bold text-base ${d.trauma <= 3 ? 'text-red-600' : 'text-gray-900'}">${d.trauma}</p></div>
+                        <div class="bg-white border border-gray-200 rounded-xl p-2"><p class="text-gray-500">ICU ventilators</p><p class="font-bold text-base ${d.icu === 0 ? 'text-red-600' : 'text-gray-900'}">${d.icu}</p></div>
+                        <div class="bg-white border border-gray-200 rounded-xl p-2"><p class="text-gray-500">Medical oxygen</p><p class="font-bold ${bad(d.oxygen)}">${d.oxygen}</p></div>
+                        <div class="bg-white border border-gray-200 rounded-xl p-2"><p class="text-gray-500">Blood bank</p><p class="font-bold ${bad(d.blood)}">${d.blood}</p></div>
+                    </div>
+                    <div>${chips(d.specialties)}</div>
+                    <p class="text-gray-500">Pending referrals queued: <b class="text-gray-800">${hospPending(h.name)}</b></p>
+                    <button onclick="pickHospital('${h.name.replace(/'/g, "\\'")}')" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 rounded-xl">${sel === h.name ? '✔ Selected for referral' : 'Refer here'}</button>
+                </div>`;
+            }).join('');
+            renderRefHospitalInfo();
+        }
+
+        function renderRefHospitalInfo() {
+            const box = document.getElementById('ref-hospital-info'), name = document.getElementById('ref-hospital').value;
+            if (!name) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+            const d = HOSP_DATA[name], st = hospStatus(d), needs = [...document.querySelectorAll('.gh-need:checked')].map(x => x.value);
+            const warn = [];
+            if (d.trauma === 0) warn.push('No trauma beds free — consider another hospital.');
+            if (needs.includes('Ventilator / ICU') && d.icu === 0) warn.push('You ticked Ventilator / ICU but this hospital has none free.');
+            if (needs.includes('Blood Transfusion') && /low|out/i.test(d.blood)) warn.push('Blood stock here is ' + d.blood.toLowerCase() + ' — confirm by phone before sending.');
+            if (needs.includes('Anti-Snake Venom') && !d.specialties.includes('Anti-Snake Venom')) warn.push('Anti-snake venom availability is not listed for this hospital.');
+            if (needs.includes('Neuro / CT Scan') && !d.specialties.includes('Neuro / CT') && !d.specialties.includes('Trauma')) warn.push('Neuro / CT is not listed for this hospital.');
+            box.classList.remove('hidden');
+            box.innerHTML = `<div class="bg-purple-50 border border-purple-200 rounded-xl p-3 text-xs space-y-1.5">
+                <p class="font-bold text-purple-900">${name} <span class="${st.c} text-white px-2 py-0.5 rounded-md ml-1">${st.t}</span></p>
+                <p>🛏️ Trauma beds: <b>${d.trauma}</b> &nbsp; 🫁 ICU ventilators: <b>${d.icu}</b> &nbsp; 🧪 Oxygen: <b>${d.oxygen}</b> &nbsp; 🩸 Blood: <b>${d.blood}</b></p>
+                <div>${chips(d.specialties)}</div>
+                ${warn.map(w => `<p class="text-red-700 font-semibold">⚠️ ${w}</p>`).join('')}</div>`;
+        }
+
+        function pickHospital(name) {
+            const sel = document.getElementById('ref-hospital');
+            sel.value = name; renderHospitalNetwork();
+            sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            showToast('Selected ' + name + ' for referral', 'info');
+        }
+        document.getElementById('ref-hospital').addEventListener('change', renderHospitalNetwork);
+        document.querySelectorAll('.gh-need').forEach(c => c.addEventListener('change', renderRefHospitalInfo));
+
+        /* ---------- Public crash reports -> Officials page ---------- */
+        const ghMarkers = {};
+        const PIN_STYLE = { 'Unverified': ['#facc15', '#ca8a04'], 'Provisional': ['#f97316', '#c2410c'], 'Black Spot (Permanent)': ['#dc2626', '#0f172a'] };
+        function pinIcon(status) {
+            const [bg, bd] = PIN_STYLE[status] || PIN_STYLE['Unverified'];
+            return L.divIcon({ className: 'custom-map-icon', iconSize: [22, 22], iconAnchor: [10, 10],
+                html: `<div style="background:${bg};width:20px;height:20px;border-radius:50%;border:2px solid ${bd};box-shadow:0 2px 5px rgba(0,0,0,.3)"></div>` });
+        }
+        function pinPopup(r) { return `<b>${esc(r.status || 'Unverified')} crash ${r.id}</b><br>${esc(r.tags.join(', ') || 'No tags')}<br>${r.time}`; }
+        function addReportMarker(r, open) {
+            if (typeof map === 'undefined' || !map || ghMarkers[r.id]) return;
+            const m = L.marker([r.lat, r.lng], { icon: pinIcon(r.status) }).addTo(map).bindPopup(pinPopup(r));
+            ghMarkers[r.id] = m; if (open) m.openPopup();
+        }
+        function setMarkerStatus(r) {
+            const m = ghMarkers[r.id]; if (!m) return;
+            m.setIcon(pinIcon(r.status)); m.setPopupContent(pinPopup(r));
+        }
+        function ago(ts) {
+            const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+            return m < 1 ? 'Just now' : m < 60 ? m + ' mins ago' : Math.round(m / 60) + ' hrs ago';
+        }
+        function nearestPlace(lat, lng) {
+            const all = [...HUBS, ...HOSP].map(x => ({ n: x.name, d: dist(lat, lng, x.lat, x.lng) })).sort((a, b) => a.d - b.d)[0];
+            return `~${all.d.toFixed(1)} km from ${all.n}`;
+        }
+        function updateOfficialCount() {
+            const n = document.querySelectorAll('#view-official tbody tr').length;
+            const badge = document.querySelector('#view-official .bg-amber-50.text-amber-700');
+            if (badge) badge.textContent = `Pending Review: ${n} Stretches`;
+            const pub = S.get('gh_rep', []).filter(r => (r.status || 'Unverified') === 'Unverified').length;
+            const b = document.getElementById('gh-badge-off');
+            if (b) { b.textContent = pub; b.classList.toggle('hidden', !pub); }
+        }
+        function renderOfficialReports() {
+            const tb = document.querySelector('#view-official tbody'); if (!tb) return;
+            tb.querySelectorAll('tr[data-gh-id]').forEach(tr => tr.remove());
+            const pend = S.get('gh_rep', []).filter(r => (r.status || 'Unverified') === 'Unverified');
+            tb.insertAdjacentHTML('afterbegin', pend.map(r => `<tr class="hover:bg-gray-50" data-gh-id="${r.id}">
+                <td class="p-3.5">
+                    <p class="font-bold text-gray-900">Public report ${r.id}</p>
+                    <p class="text-xs text-gray-500">📍 ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)} · ${r.gps ? 'GPS location' : 'Default location (no GPS)'}</p>
+                    <p class="text-xs text-gray-500">${nearestPlace(r.lat, r.lng)}</p>
+                    <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.lat},${r.lng}" class="text-xs text-brand-600 font-semibold hover:underline"><i class="fa-solid fa-map-location-dot"></i> Open exact location in Maps</a>
+                </td>
+                <td class="p-3.5"><span class="bg-red-50 text-danger-600 px-2.5 py-1 rounded-lg font-semibold">${esc(r.tags.join(', ') || 'No tags selected')}</span></td>
+                <td class="p-3.5 text-gray-500">${ago(r.ts || Date.now())}<br><span class="text-xs">${r.time}</span></td>
+                <td class="p-3.5"><span class="text-amber-600 font-semibold">Awaiting 108 / FIR check</span></td>
+                <td class="p-3.5 text-right space-x-2"><button onclick="approveBlackSpot(this,'Provisional')" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm">Provisional</button>
+                <button onclick="approveBlackSpot(this,'Permanent')" class="bg-danger-600 hover:bg-danger-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm">Permanent Black Spot</button></td></tr>`).join(''));
+            updateOfficialCount();
+        }
+        document.getElementById('nav-btn-official').insertAdjacentHTML('beforeend', '<span id="gh-badge-off" class="hidden" style="background:#dc2626;color:#fff;border-radius:999px;font-size:10px;padding:1px 6px;margin-left:6px">0</span>');
+
+        document.getElementById('gh-filter').onchange = renderReferrals;
+        document.getElementById('nav-btn-hospital').insertAdjacentHTML('beforeend', '<span id="gh-badge" class="hidden">0</span>');
+
+        // Pick up referrals/tokens created in another tab or session
+        setInterval(() => {
+            const n = S.get('gh_ref', []).length;
+            if (n !== lastCount) { lastCount = n; renderReferrals(); if (currentRole === 'hospital') popupCheck(); }
+            renderMine(); renderHospitalNetwork();
+            const reps = S.get('gh_rep', []);
+            if (reps.length !== document.querySelectorAll('#view-official tr[data-gh-id]').length + reps.filter(r => (r.status || 'Unverified') !== 'Unverified').length) renderOfficialReports();
+            reps.forEach(r => { addReportMarker(r); setMarkerStatus(r); });
+        }, 3000);
+        renderReferrals(); renderNearest(); renderMine(); renderHospitalNetwork(); renderOfficialReports();
     </script>
 </body>
 </html>
