@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
     <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'" />
     
     <!-- Tailwind Config -->
     <script>
@@ -799,7 +799,8 @@
     </div>
 
     <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script async src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+            onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';document.head.appendChild(s);"></script>
 
     <!-- Application Script -->
     <script>
@@ -876,11 +877,15 @@
 
         // Initialize App & Map on Load
         window.onload = function() {
-            initMap();
-            renderReportMarkers();
+            try { initMap(); renderReportMarkers(); }
+            catch (e) { console.error('Map failed to start:', e); }
         };
 
         function initMap() {
+            if (typeof L === 'undefined') {
+                document.getElementById('map').innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#475569;font-size:14px;background:#f1f5f9;border-radius:1rem">🗺️ The map could not load (map library blocked or no internet).<br>All other features still work — refresh to retry.</div>';
+                return;
+            }
             // Initialize Leaflet Map centered on Khagaria
             map = L.map('map', {
                 zoomControl: true,
@@ -1096,10 +1101,12 @@
         function autoLocateGPS() {
             const done = (lat, lng, real) => {
                 userPos = { lat, lng };
-                if (youMarker) map.removeLayer(youMarker);
-                youMarker = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
-                    .addTo(map).bindPopup('You are here');
-                map.setView([lat, lng], 14);
+                if (map && typeof L !== 'undefined') {
+                    if (youMarker) map.removeLayer(youMarker);
+                    youMarker = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
+                        .addTo(map).bindPopup('You are here');
+                    map.setView([lat, lng], 14);
+                }
                 document.getElementById('simulated-status').textContent = '📍 GPS Active: ' + lat.toFixed(4) + ', ' + lng.toFixed(4);
                 showToast(real ? `GPS lock acquired: ${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E` : 'GPS unavailable — using Khagaria centre as default location', real ? 'success' : 'info');
                 renderNearest();
