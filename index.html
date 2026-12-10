@@ -535,6 +535,15 @@
                     </div>
                 </div>
 
+                <!-- NEW: duplicate-report buffer -->
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <p class="text-amber-900"><i class="fa-solid fa-object-group mr-1"></i> <b>Duplicate-report buffer:</b> public reports from the same spot are merged into <b>one</b> entry so a single accident does not flood this queue.</p>
+                    <label class="flex items-center gap-2 font-semibold text-amber-900 shrink-0">Merge within
+                        <select id="gh-buffer" onchange="setBuffer(this.value)" class="bg-white border border-amber-300 rounded-lg px-2 py-1">
+                            <option value="50">50 m</option><option value="100">100 m</option><option value="200">200 m</option><option value="500">500 m</option>
+                        </select></label>
+                </div>
+
                 <!-- Verification Queue Table -->
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
@@ -868,7 +877,7 @@
         // Initialize App & Map on Load
         window.onload = function() {
             initMap();
-            S.get('gh_rep', []).forEach(r => addReportMarker(r));
+            renderReportMarkers();
         };
 
         function initMap() {
@@ -1128,8 +1137,10 @@
             const p = userPos || { lat: KHAGARIA_LAT, lng: KHAGARIA_LNG };
             const r = { id: rid('CR'), lat: p.lat, lng: p.lng, gps: !!userPos, tags: [...selectedTags], time: nowTime(), ts: Date.now(), status: 'Unverified' };
             const l = S.get('gh_rep', []); l.unshift(r); S.set('gh_rep', l);
-            addReportMarker(r, true);
-            renderOfficialReports();
+            renderOfficialReports(); renderReportMarkers();
+            const mine = clusterReports(S.get('gh_rep', [])).find(c => c.reps.some(x => x.id === r.id));
+            if (mine && mine.reps.length > 1) showToast(`Your report was merged with ${mine.reps.length - 1} other nearby report(s) — officials see one entry for this accident.`, 'info');
+            if (mine && ghMarkers[mine.key]) ghMarkers[mine.key].openPopup();
             showToast(`Crash pin ${r.id} broadcast anonymously to hubs & 108${userPos ? '' : ' (default location — tap GPS for accuracy)'}`, "success");
             selectedTags = [];
             document.querySelectorAll('#hazard-tags button').forEach(b => {
@@ -1210,11 +1221,11 @@
         // --- Official Verifier Portal Interactions ---
         function approveBlackSpot(btn, tier) {
             const row = btn.closest('tr');
-            const rid_ = row.dataset.ghId;
-            if (rid_) {
-                const l = S.get('gh_rep', []), r = l.find(x => x.id === rid_);
-                if (r) { r.status = tier === 'Permanent' ? 'Black Spot (Permanent)' : 'Provisional'; r.decidedAt = nowTime(); S.set('gh_rep', l); setMarkerStatus(r); }
-                renderMine();
+            if (row.dataset.ghIds) {
+                const ids = row.dataset.ghIds.split(','), l = S.get('gh_rep', []);
+                l.forEach(r => { if (ids.includes(r.id)) { r.status = tier === 'Permanent' ? 'Black Spot (Permanent)' : 'Provisional'; r.decidedAt = nowTime(); } });
+                S.set('gh_rep', l); renderReportMarkers(); renderMine();
+                lastSig = JSON.stringify(l.map(r => r.id + (r.status || ''))) + getBuf();
             }
             row.style.opacity = '0.5';
             showToast(`Pin successfully promoted to ${tier} Black Spot! Map updated.`, "success");
@@ -1467,23 +1478,65 @@
         document.getElementById('ref-hospital').addEventListener('change', renderHospitalNetwork);
         document.querySelectorAll('.gh-need').forEach(c => c.addEventListener('change', renderRefHospitalInfo));
 
-        /* ---------- Public crash reports -> Officials page ---------- */
-        const ghMarkers = {};
+        /* ---------- Public crash reports -> Officials page (with duplicate buffer) ---------- */
+        let ghMarkers = {};
+        let lastSig = '';
+        const RANK = { 'Unverified': 0, 'Provisional': 1, 'Black Spot (Permanent)': 2 };
+        const RANK_NAME = ['Unverified', 'Provisional', 'Black Spot (Permanent)'];
         const PIN_STYLE = { 'Unverified': ['#facc15', '#ca8a04'], 'Provisional': ['#f97316', '#c2410c'], 'Black Spot (Permanent)': ['#dc2626', '#0f172a'] };
-        function pinIcon(status) {
+        const getBuf = () => +S.get('gh_buf', 200);
+
+        function setBuffer(v) {
+            S.set('gh_buf', +v);
+            renderOfficialReports(); renderReportMarkers();
+            showToast(`Reports within ${v} m are now merged into one entry`, 'info');
+        }
+
+        // Greedy grouping: a report joins the nearest existing group whose centre is within the buffer.
+        function clusterReports(list) {
+            const buf = getBuf(), cl = [];
+            [...list].sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach(r => {
+                let best = null, bd = Infinity;
+                cl.forEach(c => { const d = dist(c.lat, c.lng, r.lat, r.lng) * 1000; if (d <= buf && d < bd) { best = c; bd = d; } });
+                if (!best) cl.push({ key: r.id, lat: r.lat, lng: r.lng, reps: [r] });
+                else {
+                    best.reps.push(r);
+                    best.lat = best.reps.reduce((a, x) => a + x.lat, 0) / best.reps.length;
+                    best.lng = best.reps.reduce((a, x) => a + x.lng, 0) / best.reps.length;
+                }
+            });
+            cl.forEach(c => {
+                c.rank = Math.max(...c.reps.map(r => RANK[r.status || 'Unverified'] || 0));
+                c.status = RANK_NAME[c.rank];
+                c.gps = c.reps.some(r => r.gps);
+                c.tags = {}; c.reps.forEach(r => r.tags.forEach(t => c.tags[t] = (c.tags[t] || 0) + 1));
+                c.first = Math.min(...c.reps.map(r => r.ts || Date.now())); c.last = Math.max(...c.reps.map(r => r.ts || Date.now()));
+            });
+            return cl;
+        }
+        // New reports landing on an already-decided spot inherit that decision (no new queue entry).
+        function normalizeReports() {
+            const list = S.get('gh_rep', []), cl = clusterReports(list); let changed = false;
+            cl.forEach(c => { if (c.rank > 0) c.reps.forEach(r => { if ((r.status || 'Unverified') === 'Unverified') { r.status = c.status; changed = true; } }); });
+            if (changed) S.set('gh_rep', list);
+            return cl;
+        }
+        const tagText = c => Object.entries(c.tags).map(([t, n]) => n > 1 ? `${t} ×${n}` : t).join(', ') || 'No tags selected';
+
+        function pinIcon(status, n) {
             const [bg, bd] = PIN_STYLE[status] || PIN_STYLE['Unverified'];
-            return L.divIcon({ className: 'custom-map-icon', iconSize: [22, 22], iconAnchor: [10, 10],
-                html: `<div style="background:${bg};width:20px;height:20px;border-radius:50%;border:2px solid ${bd};box-shadow:0 2px 5px rgba(0,0,0,.3)"></div>` });
+            const size = n > 1 ? 26 : 20;
+            return L.divIcon({ className: 'custom-map-icon', iconSize: [size + 2, size + 2], iconAnchor: [(size + 2) / 2, (size + 2) / 2],
+                html: `<div style="background:${bg};width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${bd};box-shadow:0 2px 5px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#111">${n > 1 ? n : ''}</div>` });
         }
-        function pinPopup(r) { return `<b>${esc(r.status || 'Unverified')} crash ${r.id}</b><br>${esc(r.tags.join(', ') || 'No tags')}<br>${r.time}`; }
-        function addReportMarker(r, open) {
-            if (typeof map === 'undefined' || !map || ghMarkers[r.id]) return;
-            const m = L.marker([r.lat, r.lng], { icon: pinIcon(r.status) }).addTo(map).bindPopup(pinPopup(r));
-            ghMarkers[r.id] = m; if (open) m.openPopup();
-        }
-        function setMarkerStatus(r) {
-            const m = ghMarkers[r.id]; if (!m) return;
-            m.setIcon(pinIcon(r.status)); m.setPopupContent(pinPopup(r));
+        // One pin per accident area (with a count when several reports were merged)
+        function renderReportMarkers() {
+            if (typeof map === 'undefined' || !map) return;
+            Object.values(ghMarkers).forEach(m => map.removeLayer(m)); ghMarkers = {};
+            clusterReports(S.get('gh_rep', [])).forEach(c => {
+                ghMarkers[c.key] = L.marker([c.lat, c.lng], { icon: pinIcon(c.status, c.reps.length) }).addTo(map)
+                    .bindPopup(`<b>${esc(c.status)} crash area</b><br>${c.reps.length} report${c.reps.length > 1 ? 's' : ''} merged<br>${esc(tagText(c))}`);
+            });
         }
         function ago(ts) {
             const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
@@ -1497,27 +1550,35 @@
             const n = document.querySelectorAll('#view-official tbody tr').length;
             const badge = document.querySelector('#view-official .bg-amber-50.text-amber-700');
             if (badge) badge.textContent = `Pending Review: ${n} Stretches`;
-            const pub = S.get('gh_rep', []).filter(r => (r.status || 'Unverified') === 'Unverified').length;
+            const pub = clusterReports(S.get('gh_rep', [])).filter(c => c.rank === 0).length;
             const b = document.getElementById('gh-badge-off');
             if (b) { b.textContent = pub; b.classList.toggle('hidden', !pub); }
         }
         function renderOfficialReports() {
             const tb = document.querySelector('#view-official tbody'); if (!tb) return;
+            const pend = normalizeReports().filter(c => c.rank === 0);
             tb.querySelectorAll('tr[data-gh-id]').forEach(tr => tr.remove());
-            const pend = S.get('gh_rep', []).filter(r => (r.status || 'Unverified') === 'Unverified');
-            tb.insertAdjacentHTML('afterbegin', pend.map(r => `<tr class="hover:bg-gray-50" data-gh-id="${r.id}">
+            tb.insertAdjacentHTML('afterbegin', pend.map(c => {
+                const n = c.reps.length, conf = n >= 3 ? ['High confidence', 'text-emerald-600'] : n === 2 ? ['Medium confidence', 'text-amber-600'] : ['Single report', 'text-gray-500'];
+                return `<tr class="hover:bg-gray-50" data-gh-id="${c.key}" data-gh-ids="${c.reps.map(r => r.id).join(',')}">
                 <td class="p-3.5">
-                    <p class="font-bold text-gray-900">Public report ${r.id}</p>
-                    <p class="text-xs text-gray-500">📍 ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)} · ${r.gps ? 'GPS location' : 'Default location (no GPS)'}</p>
-                    <p class="text-xs text-gray-500">${nearestPlace(r.lat, r.lng)}</p>
-                    <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.lat},${r.lng}" class="text-xs text-brand-600 font-semibold hover:underline"><i class="fa-solid fa-map-location-dot"></i> Open exact location in Maps</a>
+                    <p class="font-bold text-gray-900">Accident area ${c.key} ${n > 1 ? `<span class="bg-purple-100 text-purple-700 text-[11px] font-bold px-2 py-0.5 rounded-md ml-1">${n} reports merged</span>` : ''}</p>
+                    <p class="text-xs text-gray-500">📍 ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} · ${c.gps ? 'GPS location' : 'Default location (no GPS)'}</p>
+                    <p class="text-xs text-gray-500">${nearestPlace(c.lat, c.lng)} · grouped within ${getBuf()} m</p>
+                    <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${c.lat},${c.lng}" class="text-xs text-brand-600 font-semibold hover:underline"><i class="fa-solid fa-map-location-dot"></i> Open exact location in Maps</a>
+                    ${n > 1 ? `<p class="text-[11px] text-gray-400 mt-1">Report IDs: ${c.reps.map(r => r.id).join(', ')}</p>` : ''}
                 </td>
-                <td class="p-3.5"><span class="bg-red-50 text-danger-600 px-2.5 py-1 rounded-lg font-semibold">${esc(r.tags.join(', ') || 'No tags selected')}</span></td>
-                <td class="p-3.5 text-gray-500">${ago(r.ts || Date.now())}<br><span class="text-xs">${r.time}</span></td>
-                <td class="p-3.5"><span class="text-amber-600 font-semibold">Awaiting 108 / FIR check</span></td>
+                <td class="p-3.5"><span class="bg-red-50 text-danger-600 px-2.5 py-1 rounded-lg font-semibold">${esc(tagText(c))}</span></td>
+                <td class="p-3.5 text-gray-500">${ago(c.last)}<br><span class="text-xs">${n > 1 ? 'first ' + ago(c.first) : c.reps[0].time}</span></td>
+                <td class="p-3.5"><span class="text-amber-600 font-semibold">Awaiting 108 / FIR check</span><br><span class="text-xs font-bold ${conf[1]}">${conf[0]}${n > 1 ? ` (${n} independent reports)` : ''}</span></td>
                 <td class="p-3.5 text-right space-x-2"><button onclick="approveBlackSpot(this,'Provisional')" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm">Provisional</button>
-                <button onclick="approveBlackSpot(this,'Permanent')" class="bg-danger-600 hover:bg-danger-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm">Permanent Black Spot</button></td></tr>`).join(''));
+                <button onclick="approveBlackSpot(this,'Permanent')" class="bg-danger-600 hover:bg-danger-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm">Permanent Black Spot</button></td></tr>`;
+            }).join(''));
             updateOfficialCount();
+        }
+        function syncReports() {
+            const sig = JSON.stringify(S.get('gh_rep', []).map(r => r.id + (r.status || ''))) + getBuf();
+            if (sig !== lastSig) { lastSig = sig; renderOfficialReports(); renderReportMarkers(); }
         }
         document.getElementById('nav-btn-official').insertAdjacentHTML('beforeend', '<span id="gh-badge-off" class="hidden" style="background:#dc2626;color:#fff;border-radius:999px;font-size:10px;padding:1px 6px;margin-left:6px">0</span>');
 
@@ -1529,11 +1590,11 @@
             const n = S.get('gh_ref', []).length;
             if (n !== lastCount) { lastCount = n; renderReferrals(); if (currentRole === 'hospital') popupCheck(); }
             renderMine(); renderHospitalNetwork();
-            const reps = S.get('gh_rep', []);
-            if (reps.length !== document.querySelectorAll('#view-official tr[data-gh-id]').length + reps.filter(r => (r.status || 'Unverified') !== 'Unverified').length) renderOfficialReports();
-            reps.forEach(r => { addReportMarker(r); setMarkerStatus(r); });
+            syncReports();
         }, 3000);
-        renderReferrals(); renderNearest(); renderMine(); renderHospitalNetwork(); renderOfficialReports();
+        renderReferrals(); renderNearest(); renderMine(); renderHospitalNetwork();
+        document.getElementById('gh-buffer').value = String(getBuf());
+        syncReports();
     </script>
 </body>
 </html>
